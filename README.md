@@ -113,7 +113,7 @@ Orbsmith keeps its data in `%APPDATA%\Orbsmith` on Windows and `~/.local/share/o
 ### Prerequisites
 
 - Node.js 24+ and pnpm
-- Rust stable (1.90+)
+- Rust stable (1.92+)
 - [Tauri system prerequisites](https://tauri.app/start/prerequisites/) for your platform
 
 ### Project layout
