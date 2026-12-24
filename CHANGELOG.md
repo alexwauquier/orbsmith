@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Changed
 
 - Closing the window while the queue runs now keeps Orbsmith in the tray, even during the wait between two games, when no game is running. It used to quit, and the queue came back paused at the next launch.
@@ -111,7 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stand-in processes are stopped when Orbsmith exits, exit on their own if it crashes, and leftovers are cleaned up at startup.
 - Windows installers (`setup.exe` and MSI). The `setup.exe` uninstaller can delete the app data.
 
-[Unreleased]: https://github.com/alexwauquier/orbsmith/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/alexwauquier/orbsmith/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/alexwauquier/orbsmith/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/alexwauquier/orbsmith/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/alexwauquier/orbsmith/compare/v0.5.0...v1.0.0
 [0.5.0]: https://github.com/alexwauquier/orbsmith/compare/v0.4.0...v0.5.0
