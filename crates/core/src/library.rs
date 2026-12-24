@@ -14,6 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::catalog::Catalog;
 use crate::error::Error;
 use crate::os::Os;
+use crate::simulation::MAX_DURATION;
 
 /// Recent games kept.
 pub const RECENT_LIMIT: usize = 8;
@@ -78,9 +79,7 @@ impl Library {
 
         let mut runs: Vec<(String, LastRun)> = Vec::new();
         for (id, mut run) in self.last_runs {
-            run.minutes = run
-                .minutes
-                .filter(|minutes| *minutes >= 1.0 && minutes.fract() == 0.0);
+            run.minutes = run.minutes.filter(|minutes| is_valid_duration(*minutes));
             // A later entry for the same game is the newer one.
             runs.retain(|(other, _)| *other != id);
             runs.push((id, run));
@@ -123,7 +122,7 @@ impl Library {
                     app_name: app.name.clone(),
                     duration: run
                         .and_then(|run| run.minutes)
-                        .filter(|minutes| *minutes >= 1.0 && minutes.fract() == 0.0)
+                        .filter(|minutes| is_valid_duration(*minutes))
                         .map(|minutes| Duration::from_secs(minutes as u64 * 60)),
                     executable: run
                         .and_then(|run| run.executable.clone())
@@ -133,6 +132,13 @@ impl Library {
             .take(limit)
             .collect()
     }
+}
+
+/// A duration the start dialog accepts: whole minutes, from 1 to
+/// [`MAX_DURATION`]. Also keeps the conversion to seconds from overflowing on
+/// a hand-edited file.
+fn is_valid_duration(minutes: f64) -> bool {
+    minutes >= 1.0 && minutes.fract() == 0.0 && minutes <= (MAX_DURATION.as_secs() / 60) as f64
 }
 
 fn dedup_keep_first(ids: &mut Vec<String>) {
@@ -246,6 +252,30 @@ mod tests {
     }
 
     #[test]
+    fn favorite_launches_ignore_durations_beyond_the_maximum() {
+        let os = Os::CURRENT.api_name();
+        let json = format!(
+            r#"[{{"id": "1", "name": "One", "executables": [
+                {{"os": "{os}", "name": "one", "is_launcher": false}}]}}]"#
+        );
+        let catalog = Catalog::from_json(json.as_bytes(), std::time::UNIX_EPOCH).unwrap();
+        let max_minutes = (MAX_DURATION.as_secs() / 60) as f64;
+        let launch = |minutes: f64| {
+            Library {
+                favorites: vec!["1".into()],
+                recent: vec![],
+                last_runs: vec![("1".into(), run(Some(minutes)))],
+            }
+            .favorite_launches(&catalog, Os::CURRENT, 10)[0]
+                .duration
+        };
+
+        assert_eq!(launch(max_minutes), Some(MAX_DURATION));
+        assert_eq!(launch(max_minutes + 1.0), None);
+        assert_eq!(launch(1e20), None);
+    }
+
+    #[test]
     fn none_without_a_file() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
@@ -323,6 +353,7 @@ mod tests {
                 .chain([
                     ("149".into(), run(Some(0.0))),
                     ("148".into(), run(Some(2.5))),
+                    ("147".into(), run(Some(1e20))),
                 ])
                 .collect(),
         }
@@ -333,7 +364,8 @@ mod tests {
         assert_eq!(library.last_runs.len(), LAST_RUNS_LIMIT);
         assert_eq!(library.last_runs[0].0, "50");
         // Repeated IDs move to the end, and invalid durations are dropped.
-        assert_eq!(library.last_runs[98], ("149".into(), run(None)));
-        assert_eq!(library.last_runs[99], ("148".into(), run(None)));
+        assert_eq!(library.last_runs[97], ("149".into(), run(None)));
+        assert_eq!(library.last_runs[98], ("148".into(), run(None)));
+        assert_eq!(library.last_runs[99], ("147".into(), run(None)));
     }
 }
