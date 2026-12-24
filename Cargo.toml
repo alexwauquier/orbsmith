@@ -8,7 +8,7 @@ authors = ["Alex Wauquier"]
 license = "MIT"
 repository = "https://github.com/alexwauquier/orbsmith"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [profile.release]
 codegen-units = 1

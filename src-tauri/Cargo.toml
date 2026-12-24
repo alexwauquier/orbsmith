@@ -13,7 +13,7 @@ name = "orbsmith_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.7.4" }
+tauri-build = { version = "2.8.1" }
 
 [dependencies]
 orbsmith-core = { path = "../crates/core" }
@@ -21,7 +21,7 @@ serde = { version = "1.0", features = ["derive"] }
 # generate_context! uses it to embed the plugins config.
 serde_json = "1.0"
 log = "0.4"
-tauri = { version = "2.12.5", features = ["tray-icon"] }
+tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 tauri-plugin-notification = "2.8"
 tauri-plugin-single-instance = "2.5"
