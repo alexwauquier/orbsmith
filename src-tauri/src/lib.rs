@@ -80,14 +80,17 @@ pub fn run() -> tauri::Result<()> {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window while games run keeps them running in the tray;
-            // with nothing running, the app quits as usual.
+            // Closing the window while games or the queue run keeps them
+            // running in the tray, including during a wait between queued
+            // games; otherwise the app quits as usual.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
-                let running = app
-                    .try_state::<AppState>()
-                    .map_or(0, |state| state.simulations().list().len());
-                if running > 0 {
+                let Some(state) = app.try_state::<AppState>() else {
+                    return;
+                };
+                let running = state.simulations().list().len();
+                let queue_running = state.queue().is_running();
+                if running > 0 || queue_running {
                     api.prevent_close();
                     if let Err(err) = window.hide() {
                         log::warn!("failed to hide the window: {err}");

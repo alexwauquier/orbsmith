@@ -33,17 +33,14 @@ pub fn queue_finished(app: &AppHandle) {
     );
 }
 
+/// `running` games are running, or none while the queue waits between two.
 pub fn hidden_to_tray(app: &AppHandle, running: usize) {
-    let games = if running == 1 {
-        "1 game keeps".to_owned()
-    } else {
-        format!("{running} games keep")
+    let body = match running {
+        0 => "The queue keeps running. Open Orbsmith from the tray icon to pause it.".to_owned(),
+        1 => "1 game keeps running. Open Orbsmith from the tray icon to stop it.".to_owned(),
+        n => format!("{n} games keep running. Open Orbsmith from the tray icon to stop them."),
     };
-    show(
-        app,
-        "Orbsmith is still running",
-        &format!("{games} running. Open Orbsmith from the tray icon to stop them."),
-    );
+    show(app, "Orbsmith is still running", &body);
 }
 
 fn show(app: &AppHandle, title: &str, body: &str) {

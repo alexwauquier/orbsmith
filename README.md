@@ -37,7 +37,7 @@ Download the package for your distribution from the [Releases](https://github.co
 - Fedora, openSUSE and derivatives: `Orbsmith-<version>-1.x86_64.rpm`, installed with `sudo dnf install ./Orbsmith-<version>-1.x86_64.rpm`.
 - Any other distribution: `Orbsmith_<version>_amd64.AppImage`. Make it executable (`chmod +x`), then run it. It may need FUSE 2 (`libfuse2` on Ubuntu).
 
-On GNOME, the tray icon needs the AppIndicator extension, which Ubuntu ships by default. Without it, start Orbsmith again to bring back a window closed while games run.
+On GNOME, the tray icon needs the AppIndicator extension, which Ubuntu ships by default. Without it, start Orbsmith again to bring back a window closed while games or the queue run.
 
 ### Verifying a download
 
@@ -71,7 +71,7 @@ Two more settings make the queue's timing less regular. **Wait between games** p
 
 Simulated games run in the background: they don't appear in the taskbar. A notification tells you when one stops on its own.
 
-Closing the window while games are running keeps Orbsmith in the system tray, so they keep running. Click the tray icon to reopen it. Its menu also starts one of your first 10 favorites with the duration and executable you last used for it (**Start a favorite**), stops every game, or quits. With nothing running, closing the window quits Orbsmith. If Orbsmith crashes, its stand-in processes exit on their own, and any leftover is cleaned up at the next start.
+Closing the window while games or the queue are running keeps Orbsmith in the system tray, so they keep running, even during the wait between two queued games. Click the tray icon to reopen it. Its menu also starts one of your first 10 favorites with the duration and executable you last used for it (**Start a favorite**), stops every game, or quits. With no game and no queue running, closing the window quits Orbsmith. If Orbsmith crashes, its stand-in processes exit on their own, and any leftover is cleaned up at the next start.
 
 The list of games is cached and downloaded again once it is a day old; the refresh button in the header updates it right away. Orbsmith only downloads that public list, the game icons and, to look for updates, the latest release from GitHub: no account, no login.
 

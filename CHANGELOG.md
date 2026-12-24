@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Closing the window while the queue runs now keeps Orbsmith in the tray, even during the wait between two games, when no game is running. It used to quit, and the queue came back paused at the next launch.
+
 ### Fixed
 
 - Updating an MSI installation no longer brings back a desktop shortcut you deleted.
