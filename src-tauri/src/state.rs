@@ -11,6 +11,8 @@ pub struct AppState {
     simulations: Mutex<Simulations>,
     queue: Mutex<Queue>,
     settings: Mutex<Settings>,
+    /// See [`AppState::queue_turn`].
+    queue_turn: Mutex<()>,
 }
 
 impl AppState {
@@ -22,12 +24,23 @@ impl AppState {
             simulations: Mutex::new(simulations),
             queue: Mutex::new(queue),
             settings: Mutex::new(settings),
+            queue_turn: Mutex::new(()),
         }
     }
 
     // The accessors recover from poisoning: keeping control of running
     // dummies, and being able to kill them on exit, matters more than the
-    // panic. Never hold two of these guards at once.
+    // panic. Never hold two of the simulations, queue and settings guards at
+    // once. The queue turn may be held while taking them, never the reverse.
+
+    /// Held while the queue picks games and starts them, and while it is
+    /// paused or cleared, so that none of these sees a game that was picked
+    /// but is not running yet.
+    pub fn queue_turn(&self) -> MutexGuard<'_, ()> {
+        self.queue_turn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     pub fn simulations(&self) -> MutexGuard<'_, Simulations> {
         self.simulations

@@ -15,29 +15,50 @@ use crate::state::AppState;
 /// to the queue or the settings.
 pub async fn advance(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let running: HashSet<String> = state
-        .simulations()
-        .list()
-        .into_iter()
-        .map(|sim| sim.app_id)
-        .collect();
-    let pacing = state.settings().pacing();
-    let step = state.queue().next(
-        &running,
-        &pacing,
-        SystemTime::now(),
-        &mut orbsmith_core::queue::random_fraction,
-    );
-    if !step.changed {
-        return;
-    }
+    // Taken before the queue picks a game, so that picking and starting
+    // happen in one turn with no wait in between. Otherwise another pass, a
+    // pause or a clear, coming while the list downloads, would see the
+    // picked game as active but not running, and drop it from the queue
+    // while it still starts.
+    let catalog = if state.queue().is_running() {
+        let loaded = state.catalog.try_lock().map(|slot| slot.as_ref().cloned());
+        match loaded {
+            Ok(Some(catalog)) => Some(Ok(catalog)),
+            Ok(None) => Some(commands::catalog(&state, false).await),
+            // A download is in progress, such as a refresh. Waiting for it
+            // would hold up the timers: a later pass moves the queue on.
+            Err(_) => return,
+        }
+    } else {
+        None
+    };
 
-    if !step.start.is_empty() {
-        let catalog = commands::catalog(&state, false).await;
+    let mut failures = Vec::new();
+    let step = {
+        let _turn = state.queue_turn();
+        if catalog.is_none() && state.queue().is_running() {
+            // Started meanwhile: the next pass loads the list first.
+            return;
+        }
+        let running: HashSet<String> = state
+            .simulations()
+            .list()
+            .into_iter()
+            .map(|sim| sim.app_id)
+            .collect();
+        let pacing = state.settings().pacing();
+        let step = state.queue().next(
+            &running,
+            &pacing,
+            SystemTime::now(),
+            &mut orbsmith_core::queue::random_fraction,
+        );
         for item in &step.start {
             let result = match &catalog {
-                Err(err) => Err(err.message().to_owned()),
-                Ok(catalog) => match catalog.get(&item.app_id) {
+                // Not reached: a queue that does not run starts nothing.
+                None => Err("the game list is not loaded".to_owned()),
+                Some(Err(err)) => Err(err.message().to_owned()),
+                Some(Ok(catalog)) => match catalog.get(&item.app_id) {
                     None => Err(format!("{} is no longer in the game list", item.app_name)),
                     Some(detectable) => state
                         .simulations()
@@ -57,9 +78,19 @@ pub async fn advance(app: &AppHandle) {
                     item.app_name
                 );
                 state.queue().failed(&item.app_id);
-                notify::queue_item_failed(app, &item.app_name, &message);
+                failures.push((item.app_name.clone(), message));
             }
         }
+        step
+    };
+    if !step.changed {
+        return;
+    }
+
+    for (app_name, message) in &failures {
+        notify::queue_item_failed(app, app_name, message);
+    }
+    if !step.start.is_empty() {
         crate::simulations_changed(app);
     }
     if step.finished {
@@ -71,10 +102,13 @@ pub async fn advance(app: &AppHandle) {
 /// Empties the queue and stops its running games.
 pub fn clear(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let stopped = state.queue().clear();
-    for item in &stopped {
-        // Already gone if it ended in the meantime.
-        let _ = state.simulations().stop(&item.app_id);
+    {
+        let _turn = state.queue_turn();
+        let stopped = state.queue().clear();
+        for item in &stopped {
+            // Already gone if it ended in the meantime.
+            let _ = state.simulations().stop(&item.app_id);
+        }
     }
     crate::simulations_changed(app);
     crate::queue_changed(app);
@@ -84,23 +118,26 @@ pub fn clear(app: &AppHandle) {
 /// the time their timer had left, so they resume where they stopped.
 pub fn pause(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis());
-    let left: HashMap<String, Duration> = state
-        .simulations()
-        .list()
-        .into_iter()
-        .filter_map(|sim| {
-            let stop_at = u128::from(sim.stop_at?);
-            let left_ms = u64::try_from(stop_at.saturating_sub(now_ms)).ok()?;
-            Some((sim.app_id, Duration::from_millis(left_ms)))
-        })
-        .collect();
-    let stopped = state.queue().pause(&left);
-    for item in &stopped {
-        // Already gone if it ended in the meantime.
-        let _ = state.simulations().stop(&item.app_id);
+    {
+        let _turn = state.queue_turn();
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        let left: HashMap<String, Duration> = state
+            .simulations()
+            .list()
+            .into_iter()
+            .filter_map(|sim| {
+                let stop_at = u128::from(sim.stop_at?);
+                let left_ms = u64::try_from(stop_at.saturating_sub(now_ms)).ok()?;
+                Some((sim.app_id, Duration::from_millis(left_ms)))
+            })
+            .collect();
+        let stopped = state.queue().pause(&left);
+        for item in &stopped {
+            // Already gone if it ended in the meantime.
+            let _ = state.simulations().stop(&item.app_id);
+        }
     }
     crate::simulations_changed(app);
     crate::queue_changed(app);

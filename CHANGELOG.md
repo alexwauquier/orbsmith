@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updating an MSI installation no longer brings back a desktop shortcut you deleted.
 - When a game can't start, or its timer can't be changed, the reason now shows in the dialog. It used to appear behind it, where it couldn't be read.
 - An error message no longer disappears when something else succeeds, such as the queue moving on to its next game.
+- If the queue moved on while the game list was downloading, the game it started could drop out of the queue and keep running on its own, even after a pause.
 
 ## [1.1.0] - 2026-11-10
 
