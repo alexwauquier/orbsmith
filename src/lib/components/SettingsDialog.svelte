@@ -108,9 +108,9 @@
         <Field.FieldGroup>
           <Field.Field orientation="horizontal">
             <Field.FieldContent>
-              <Field.FieldLabel for="check-for-updates"
-                >Check for updates at startup</Field.FieldLabel
-              >
+              <Field.FieldLabel for="check-for-updates">
+                Check for updates at startup
+              </Field.FieldLabel>
               <Field.FieldDescription>
                 Look for a new version on GitHub when Orbsmith starts. Updates are only installed
                 when you choose to.
