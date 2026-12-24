@@ -54,6 +54,7 @@
     type Simulation,
     type UpdateInfo
   } from "$lib/api";
+  import { afterSuccess, errorMessage, type SourcedError } from "$lib/errors";
   import { resolveApps } from "$lib/library";
   import { LibraryStore } from "$lib/library.svelte";
   import { searchApps } from "$lib/search";
@@ -68,7 +69,7 @@
   let loading = $state(true);
   let refreshing = $state(false);
   let simulations = $state.raw<Simulation[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<SourcedError | null>(null);
   let query = $state("");
   let searchInput = $state<HTMLInputElement | null>(null);
   let searchFocused = $state(false);
@@ -161,24 +162,23 @@
     }
   }
 
-  function message(err: unknown): string {
-    return typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
-  }
-
-  /** Runs `action`, showing its error in the banner instead of throwing. */
-  async function attempt(action: () => Promise<void>): Promise<boolean> {
+  /**
+   * Runs `action`, showing its error in the banner instead of throwing.
+   * `source` names the action, so that its success only clears its own error.
+   */
+  async function attempt(source: string, action: () => Promise<void>): Promise<boolean> {
     try {
       await action();
-      error = null;
+      error = afterSuccess(error, source);
       return true;
     } catch (err) {
-      error = message(err);
+      error = { source, message: errorMessage(err) };
       return false;
     }
   }
 
   async function loadApps(forceFetch: boolean) {
-    await attempt(async () => {
+    await attempt("apps", async () => {
       const list = await getApps(forceFetch);
       apps = list.apps;
       fetchedAt = list.fetchedAt;
@@ -192,62 +192,55 @@
   }
 
   async function reloadSimulations() {
-    await attempt(async () => {
+    await attempt("simulations", async () => {
       simulations = await listSimulations();
     });
   }
+
+  // Errors from the dialogs' actions reject to the dialog, which shows them:
+  // the banner would be hidden behind it.
 
   async function start(
     app: AppSummary,
     durationSecs: number | undefined,
     executable: string | undefined
   ) {
-    const ok = await attempt(async () => {
-      await startSimulation(app.id, durationSecs, executable);
+    await startSimulation(app.id, durationSecs, executable);
+    starting = null;
+    library.markStarted(app.id, {
+      minutes: durationSecs === undefined ? undefined : durationSecs / 60,
+      executable
     });
-    if (ok) {
-      starting = null;
-      library.markStarted(app.id, {
-        minutes: durationSecs === undefined ? undefined : durationSecs / 60,
-        executable
-      });
-      // Reload rather than append: the change event may already have.
-      await reloadSimulations();
-    }
+    // Reload rather than append: the change event may already have.
+    await reloadSimulations();
   }
 
   async function stop(appId: string) {
-    await attempt(() => stopSimulation(appId));
+    await attempt("stop", () => stopSimulation(appId));
     await reloadSimulations();
   }
 
   async function setTimer(appId: string, durationSecs: number | null) {
-    const ok = await attempt(async () => {
-      const updated = await setSimulationTimer(appId, durationSecs);
-      simulations = simulations.map((sim) => (sim.appId === appId ? updated : sim));
-    });
-    if (ok) editingTimer = null;
+    const updated = await setSimulationTimer(appId, durationSecs);
+    simulations = simulations.map((sim) => (sim.appId === appId ? updated : sim));
+    editingTimer = null;
   }
 
   async function reloadQueue() {
-    await attempt(async () => {
+    await attempt("queue", async () => {
       queue = await listQueue();
     });
   }
 
   async function enqueue(app: AppSummary, durationSecs: number, executable: string | undefined) {
-    const ok = await attempt(async () => {
-      queue = await addToQueue(app.id, durationSecs, executable);
-    });
-    if (ok) {
-      starting = null;
-      library.markStarted(app.id, { minutes: durationSecs / 60, executable });
-      sideTab = "queue";
-    }
+    queue = await addToQueue(app.id, durationSecs, executable);
+    starting = null;
+    library.markStarted(app.id, { minutes: durationSecs / 60, executable });
+    sideTab = "queue";
   }
 
   async function changeSettings(next: Settings) {
-    await attempt(async () => {
+    await attempt("settings", async () => {
       settings = await setSettings(next);
     });
   }
@@ -265,7 +258,7 @@
         updateStatus = "Orbsmith is up to date.";
       }
     } catch (err) {
-      updateStatus = `Could not check for updates: ${message(err)}`;
+      updateStatus = `Could not check for updates: ${errorMessage(err)}`;
     } finally {
       checkingUpdate = false;
     }
@@ -276,8 +269,8 @@
       loadApps(false),
       reloadSimulations(),
       reloadQueue(),
-      attempt(() => library.load()),
-      attempt(async () => {
+      attempt("library", () => library.load()),
+      attempt("settings", async () => {
         settings = await getSettings();
       })
     ]).finally(() => (loading = false));
@@ -372,7 +365,7 @@
     <Alert.Root variant="destructive" class="mx-4 mt-3 w-auto">
       <CircleAlertIcon />
       <Alert.Title>Something went wrong</Alert.Title>
-      <Alert.Description>{error}</Alert.Description>
+      <Alert.Description>{error.message}</Alert.Description>
       <Alert.Action>
         <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onclick={() => (error = null)}>
           <XIcon />
@@ -536,23 +529,23 @@
               {now}
               {appsById}
               onstart={() =>
-                void attempt(async () => {
+                void attempt("start-queue", async () => {
                   queue = await startQueue();
                 })}
               onpause={() =>
-                void attempt(async () => {
+                void attempt("pause-queue", async () => {
                   queue = await pauseQueue();
                 })}
               onclear={() =>
-                void attempt(async () => {
+                void attempt("clear-queue", async () => {
                   queue = await clearQueue();
                 })}
               onmove={(appId, up) =>
-                void attempt(async () => {
+                void attempt("move-in-queue", async () => {
                   queue = await moveInQueue(appId, up);
                 })}
               onremove={(appId) =>
-                void attempt(async () => {
+                void attempt("remove-from-queue", async () => {
                   queue = await removeFromQueue(appId);
                 })}
             />

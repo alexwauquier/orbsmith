@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as Alert from "$lib/components/ui/alert";
   import * as Dialog from "$lib/components/ui/dialog";
   import * as Field from "$lib/components/ui/field";
   import { Button } from "$lib/components/ui/button";
@@ -7,8 +8,10 @@
   import * as Select from "$lib/components/ui/select";
   import { Spinner } from "$lib/components/ui/spinner";
   import AppIcon from "$lib/components/AppIcon.svelte";
+  import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
   import ListPlusIcon from "@lucide/svelte/icons/list-plus";
   import { MAX_TIMER_MINUTES, type AppSummary } from "$lib/api";
+  import { errorMessage } from "$lib/errors";
   import type { LastRun } from "$lib/library";
 
   let {
@@ -22,13 +25,13 @@
     /** How this app was last started, to start it the same way. */
     lastRun?: LastRun;
     onclose: () => void;
-    /** Resolves once the simulation started; the dialog stays open on error. */
+    /** Resolves once the simulation started; on error the dialog stays open and shows it. */
     onstart: (
       app: AppSummary,
       durationSecs: number | undefined,
       executable: string | undefined
     ) => Promise<void>;
-    /** Resolves once the game is queued; the dialog stays open on error. */
+    /** Resolves once the game is queued; on error the dialog stays open and shows it. */
     onenqueue: (
       app: AppSummary,
       durationSecs: number,
@@ -41,6 +44,9 @@
   let minutes = $derived(app ? (lastRun?.minutes ?? 15) : 15);
   let autoStop = $state(true);
   let busy = $state(false);
+  /** The last failure, kept with its app so that opening another app hides it. */
+  let failure = $state<{ app: AppSummary; message: string } | null>(null);
+  const error = $derived(failure !== null && failure.app === app ? failure.message : null);
 
   const valid = $derived(
     !autoStop || (Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_TIMER_MINUTES)
@@ -56,10 +62,13 @@
   /** Only a non-default choice is sent, so the default can follow the catalog. */
   const chosenExecutable = $derived(app && executable !== app.executable ? executable : undefined);
 
-  async function run(action: () => Promise<void>) {
+  async function run(target: AppSummary, action: () => Promise<void>) {
     busy = true;
+    failure = null;
     try {
       await action();
+    } catch (err) {
+      failure = { app: target, message: errorMessage(err) };
     } finally {
       busy = false;
     }
@@ -69,13 +78,13 @@
     event.preventDefault();
     const target = app;
     if (!target || !valid) return;
-    void run(() => onstart(target, autoStop ? durationSecs : undefined, chosenExecutable));
+    void run(target, () => onstart(target, autoStop ? durationSecs : undefined, chosenExecutable));
   }
 
   function addToQueue() {
     const target = app;
     if (!target || !valid || !autoStop) return;
-    void run(() => onenqueue(target, durationSecs, chosenExecutable));
+    void run(target, () => onenqueue(target, durationSecs, chosenExecutable));
   }
 </script>
 
@@ -147,6 +156,14 @@
             </Field.FieldDescription>
           </Field.Field>
         </Field.FieldGroup>
+
+        {#if error}
+          <Alert.Root variant="destructive">
+            <CircleAlertIcon />
+            <Alert.Title>Could not start {app.name}</Alert.Title>
+            <Alert.Description>{error}</Alert.Description>
+          </Alert.Root>
+        {/if}
 
         <Dialog.Footer>
           <Button type="button" variant="outline" onclick={onclose}>Cancel</Button>
