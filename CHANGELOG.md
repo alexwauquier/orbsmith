@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Updating an MSI installation no longer brings back a desktop shortcut you deleted.
+
 ## [1.1.0] - 2026-11-10
 
 ### Added
