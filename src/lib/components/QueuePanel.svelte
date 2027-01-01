@@ -132,8 +132,8 @@
 <div class="flex flex-col gap-3">
   {#if empty}
     <p class="text-sm text-muted-foreground">
-      The queue is empty. Choose a game, then <span class="font-medium">Add to queue</span> to queue it
-      with its duration.
+      The queue is empty. Choose a game, then <span class="font-medium">Add to queue</span> to queue
+      it with its duration.
     </p>
   {:else}
     <div class="flex items-center gap-2">

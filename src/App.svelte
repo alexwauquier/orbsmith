@@ -531,23 +531,28 @@
               onstart={() =>
                 void attempt("start-queue", async () => {
                   queue = await startQueue();
-                })}
+                })
+              }
               onpause={() =>
                 void attempt("pause-queue", async () => {
                   queue = await pauseQueue();
-                })}
+                })
+              }
               onclear={() =>
                 void attempt("clear-queue", async () => {
                   queue = await clearQueue();
-                })}
+                })
+              }
               onmove={(appId, up) =>
                 void attempt("move-in-queue", async () => {
                   queue = await moveInQueue(appId, up);
-                })}
+                })
+              }
               onremove={(appId) =>
                 void attempt("remove-from-queue", async () => {
                   queue = await removeFromQueue(appId);
-                })}
+                })
+              }
             />
           </ScrollArea>
         </Tabs.Content>
