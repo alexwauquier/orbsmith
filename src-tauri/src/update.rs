@@ -7,11 +7,10 @@
 use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::commands::CommandError;
-use crate::state::AppState;
 
 /// The update found by the last check, kept for [`install_update`].
 #[derive(Default)]
@@ -76,7 +75,7 @@ pub async fn install_update(
 
     // Keeps the queue's time left, as on exit.
     crate::queue::pause(&app);
-    app.state::<AppState>().simulations().stop_all();
+    crate::stop_all(&app);
     crate::simulations_changed(&app);
 
     update.install(bytes)?;

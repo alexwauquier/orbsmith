@@ -4,7 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime};
 use std::{fs, io};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::{DetectableApp, unix_ms};
 use crate::error::Error;
@@ -34,29 +34,78 @@ pub struct SimulationInfo {
     pub stop_at: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EndReason {
     /// The auto-stop timer expired.
     Timer,
     /// The dummy exited by itself, e.g. its window was closed.
     Exited,
+    /// Stopped before its timer, or without one.
+    Stopped,
+    /// Stopped by a pause of the queue, which keeps its time left.
+    Paused,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A run that ended. Also an entry of the [`History`](crate::History) file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ended {
     pub app_id: String,
     pub app_name: String,
     pub reason: EndReason,
+    /// Milliseconds since the Unix epoch.
+    pub started_at: u64,
+    /// Milliseconds since the Unix epoch.
+    pub ended_at: u64,
+    /// How long the game ran, without the time the system slept.
+    pub ran_secs: u64,
 }
 
 struct Running {
     info: SimulationInfo,
     /// Where the dummy runs from, under the executables dir.
     exe: PathBuf,
+    /// Unlike the start time in `info`, never pushed back.
+    started: SystemTime,
+    /// Time since `started` in which the game did not run.
+    missed: Duration,
     stop_at: Option<SystemTime>,
     child: Child,
+}
+
+impl Running {
+    fn timer_expired(&self, now: SystemTime) -> bool {
+        self.stop_at.is_some_and(|stop_at| now >= stop_at)
+    }
+
+    /// Kills the dummy, if it still runs.
+    fn end(mut self, reason: EndReason, now: SystemTime) -> Ended {
+        // Fails only if the process already exited, which is the goal anyway.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        log::info!("stopped {}", self.info.app_name);
+        // Zero if the clock went back past the start.
+        let elapsed = now.duration_since(self.started).unwrap_or_default();
+        Ended {
+            app_id: self.info.app_id,
+            app_name: self.info.app_name,
+            reason,
+            started_at: unix_ms(self.started),
+            ended_at: unix_ms(now),
+            ran_secs: elapsed.saturating_sub(self.missed).as_secs(),
+        }
+    }
+
+    /// Ends the run on request. One whose timer just expired is complete.
+    fn stop(self, now: SystemTime) -> Ended {
+        let reason = if self.timer_expired(now) {
+            EndReason::Timer
+        } else {
+            EndReason::Stopped
+        };
+        self.end(reason, now)
+    }
 }
 
 fn deadline(now: SystemTime, duration: Option<Duration>) -> Result<Option<SystemTime>, Error> {
@@ -204,6 +253,8 @@ impl Simulations {
             Running {
                 info: info.clone(),
                 exe,
+                started: now,
+                missed: Duration::ZERO,
                 stop_at,
                 child,
             },
@@ -211,19 +262,20 @@ impl Simulations {
         Ok(info)
     }
 
-    pub fn stop(&mut self, app_id: &str) -> Result<(), Error> {
+    pub fn stop(&mut self, app_id: &str) -> Result<Ended, Error> {
         let running = self
             .running
             .remove(app_id)
             .ok_or_else(|| Error::NotRunning(app_id.to_owned()))?;
-        kill(running);
-        Ok(())
+        Ok(running.stop(SystemTime::now()))
     }
 
-    pub fn stop_all(&mut self) {
-        for (_, running) in self.running.drain() {
-            kill(running);
-        }
+    pub fn stop_all(&mut self) -> Vec<Ended> {
+        let now = SystemTime::now();
+        self.running
+            .drain()
+            .map(|(_, running)| running.stop(now))
+            .collect()
     }
 
     /// Replaces the auto-stop timer: stop `duration` from now, or never.
@@ -247,6 +299,7 @@ impl Simulations {
     pub fn postpone(&mut self, by: Duration) {
         let by_ms = u64::try_from(by.as_millis()).unwrap_or(u64::MAX);
         for running in self.running.values_mut() {
+            running.missed = running.missed.saturating_add(by);
             if let Some(stop_at) = running.stop_at {
                 // Unrepresentable only centuries away: keep the old deadline.
                 running.stop_at = Some(stop_at.checked_add(by).unwrap_or(stop_at));
@@ -267,27 +320,24 @@ impl Simulations {
     /// Reaps dummies that exited and stops those whose timer expired at `now`.
     /// Meant to be called periodically.
     pub fn tick(&mut self, now: SystemTime) -> Vec<Ended> {
-        let mut ended = Vec::new();
+        let mut ending = Vec::new();
         for (app_id, running) in &mut self.running {
             let reason = if !matches!(running.child.try_wait(), Ok(None)) {
                 EndReason::Exited
-            } else if running.stop_at.is_some_and(|stop_at| now >= stop_at) {
+            } else if running.timer_expired(now) {
                 EndReason::Timer
             } else {
                 continue;
             };
-            ended.push(Ended {
-                app_id: app_id.clone(),
-                app_name: running.info.app_name.clone(),
-                reason,
-            });
+            ending.push((app_id.clone(), reason));
         }
-        for end in &ended {
-            if let Some(running) = self.running.remove(&end.app_id) {
-                kill(running);
-            }
-        }
-        ended
+        ending
+            .into_iter()
+            .filter_map(|(app_id, reason)| {
+                let running = self.running.remove(&app_id)?;
+                Some(running.end(reason, now))
+            })
+            .collect()
     }
 }
 
@@ -311,13 +361,6 @@ pub(crate) fn spawn(command: &mut Command) -> std::io::Result<Child> {
             result => return result,
         }
     }
-}
-
-fn kill(mut running: Running) {
-    // Fails only if the process already exited, which is the goal anyway.
-    let _ = running.child.kill();
-    let _ = running.child.wait();
-    log::info!("stopped {}", running.info.app_name);
 }
 
 #[cfg(test)]
@@ -391,7 +434,9 @@ mod tests {
         assert_eq!(sims.list().len(), 1);
         assert!(sims.tick(SystemTime::now()).is_empty());
 
-        sims.stop("42").unwrap();
+        let ended = sims.stop("42").unwrap();
+        assert_eq!(ended.reason, EndReason::Stopped);
+        assert_eq!(ended.started_at, info.started_at);
         assert!(!is_alive(info.pid));
         assert!(sims.list().is_empty());
         assert!(matches!(sims.stop("42"), Err(Error::NotRunning(_))));
@@ -468,16 +513,25 @@ mod tests {
         assert!(info.stop_at.unwrap() >= info.started_at + 60_000);
 
         assert!(sims.tick(SystemTime::now()).is_empty());
-        let ended = sims.tick(SystemTime::now() + Duration::from_secs(61));
-        assert_eq!(
-            ended,
-            [Ended {
-                app_id: "42".into(),
-                app_name: "Game".into(),
-                reason: EndReason::Timer
-            }]
-        );
+        let end = SystemTime::now() + Duration::from_secs(61);
+        let ended = sims.tick(end);
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].app_id, "42");
+        assert_eq!(ended[0].app_name, "Game");
+        assert_eq!(ended[0].reason, EndReason::Timer);
+        assert_eq!(ended[0].started_at, info.started_at);
+        assert_eq!(ended[0].ended_at, unix_ms(end));
+        assert!(ended[0].ran_secs >= 60);
         assert!(!is_alive(info.pid));
+    }
+
+    #[test]
+    fn stopping_after_the_deadline_counts_as_the_timer() {
+        let (_dir, mut sims, app) = setup("Game");
+        sims.start(&app, Os::CURRENT, None, Some(Duration::ZERO))
+            .unwrap();
+        assert_eq!(sims.stop_all()[0].reason, EndReason::Timer);
+        assert!(sims.list().is_empty());
     }
 
     #[test]
@@ -508,10 +562,11 @@ mod tests {
             sims.tick(SystemTime::now() + Duration::from_secs(61))
                 .is_empty()
         );
-        assert_eq!(
-            sims.tick(SystemTime::now() + Duration::from_secs(661))[0].reason,
-            EndReason::Timer
-        );
+        let ended = &sims.tick(SystemTime::now() + Duration::from_secs(661))[0];
+        assert_eq!(ended.reason, EndReason::Timer);
+        assert_eq!(ended.started_at, info.started_at);
+        // The time missed does not count as run.
+        assert!((60..600).contains(&ended.ran_secs));
     }
 
     #[test]

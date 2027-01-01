@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use orbsmith_core::{Layout, Os, Queue, Settings, SuspendDetector, cleanup};
+use orbsmith_core::{Ended, History, Layout, Os, Queue, Settings, SuspendDetector, cleanup};
 use tauri::utils::config::{AppDirectoriesOverride, AppDirectoryOverrides};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_log::{Target, TargetKind};
@@ -22,6 +22,9 @@ const SIMULATIONS_CHANGED_EVENT: &str = "simulations-changed";
 
 /// Emitted, without payload, whenever the queue changes.
 const QUEUE_CHANGED_EVENT: &str = "queue-changed";
+
+/// Emitted, without payload, whenever runs are added to the history.
+const HISTORY_CHANGED_EVENT: &str = "history-changed";
 
 /// Size at which the log file is rotated; only the previous one is kept.
 const LOG_FILE_MAX_BYTES: u128 = 1_000_000;
@@ -74,7 +77,17 @@ pub fn run() -> tauri::Result<()> {
                 log::warn!("starting with an empty queue: {err}");
                 Queue::new()
             });
-            app.manage(AppState::new(layout, dummy_path()?, settings, queue));
+            let history = History::load(&layout.history_file()).unwrap_or_else(|err| {
+                log::warn!("starting with an empty history: {err}");
+                History::default()
+            });
+            app.manage(AppState::new(
+                layout,
+                dummy_path()?,
+                settings,
+                queue,
+                history,
+            ));
             tray::create(app.handle())?;
             tauri::async_runtime::spawn(watch_simulations(app.handle().clone()));
             Ok(())
@@ -107,6 +120,8 @@ pub fn run() -> tauri::Result<()> {
             commands::start_simulation,
             commands::stop_simulation,
             commands::set_simulation_timer,
+            commands::list_history,
+            commands::clear_history,
             commands::get_library,
             commands::set_library,
             commands::get_settings,
@@ -126,7 +141,7 @@ pub fn run() -> tauri::Result<()> {
             if let RunEvent::Exit = event {
                 // Saves the queue with the time its games had left.
                 queue::pause(app);
-                app.state::<AppState>().simulations().stop_all();
+                stop_all(app);
             }
         });
     Ok(())
@@ -160,6 +175,33 @@ pub(crate) fn simulations_changed(app: &AppHandle) {
     tray::refresh(app);
     if let Err(err) = app.emit(SIMULATIONS_CHANGED_EVENT, ()) {
         log::warn!("failed to emit {SIMULATIONS_CHANGED_EVENT}: {err}");
+    }
+}
+
+/// Stops every running game and adds them to the history.
+pub(crate) fn stop_all(app: &AppHandle) {
+    let ended = app.state::<AppState>().simulations().stop_all();
+    record_history(app, ended);
+}
+
+/// Adds runs that ended to the history, saves it and tells the frontend to
+/// reload it. Must be called without holding any state lock.
+pub(crate) fn record_history(app: &AppHandle, ended: impl IntoIterator<Item = Ended>) {
+    let mut ended = ended.into_iter().peekable();
+    if ended.peek().is_none() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    {
+        let mut history = state.history();
+        history.record(ended);
+        // Saved under the lock, so that saves do not overlap.
+        if let Err(err) = history.save(&state.layout.history_file()) {
+            log::warn!("failed to save the history: {err}");
+        }
+    }
+    if let Err(err) = app.emit(HISTORY_CHANGED_EVENT, ()) {
+        log::warn!("failed to emit {HISTORY_CHANGED_EVENT}: {err}");
     }
 }
 
@@ -205,6 +247,7 @@ async fn watch_simulations(app: AppHandle) {
             for end in &ended {
                 notify::simulation_ended(&app, end);
             }
+            record_history(&app, ended);
             simulations_changed(&app);
         }
         queue::advance(&app).await;

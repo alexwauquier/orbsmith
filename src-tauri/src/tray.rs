@@ -37,7 +37,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 // Pause the queue first, or its next game would start. Its
                 // games keep their time left for when it is resumed.
                 crate::queue::pause(app);
-                app.state::<AppState>().simulations().stop_all();
+                crate::stop_all(app);
                 crate::simulations_changed(app);
             }
             QUIT => app.exit(0),

@@ -32,6 +32,8 @@ pub enum Error {
     InvalidSettings(#[source] serde_json::Error),
     #[error("invalid library file: {0}")]
     InvalidLibraryFile(#[source] serde_json::Error),
+    #[error("invalid history file: {0}")]
+    InvalidHistoryFile(#[source] serde_json::Error),
     #[error("invalid queue file: {0}")]
     InvalidQueueFile(#[source] serde_json::Error),
     #[error("{0} is already in the queue")]

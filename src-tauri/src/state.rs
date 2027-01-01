@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use orbsmith_core::{Catalog, Layout, Queue, Settings, Simulations};
+use orbsmith_core::{Catalog, History, Layout, Queue, Settings, Simulations};
 
 pub struct AppState {
     pub layout: Layout,
@@ -11,12 +11,19 @@ pub struct AppState {
     simulations: Mutex<Simulations>,
     queue: Mutex<Queue>,
     settings: Mutex<Settings>,
+    history: Mutex<History>,
     /// See [`AppState::queue_turn`].
     queue_turn: Mutex<()>,
 }
 
 impl AppState {
-    pub fn new(layout: Layout, dummy: PathBuf, settings: Settings, queue: Queue) -> Self {
+    pub fn new(
+        layout: Layout,
+        dummy: PathBuf,
+        settings: Settings,
+        queue: Queue,
+        history: History,
+    ) -> Self {
         let simulations = Simulations::new(dummy, layout.executables_dir());
         Self {
             layout,
@@ -24,14 +31,16 @@ impl AppState {
             simulations: Mutex::new(simulations),
             queue: Mutex::new(queue),
             settings: Mutex::new(settings),
+            history: Mutex::new(history),
             queue_turn: Mutex::new(()),
         }
     }
 
     // The accessors recover from poisoning: keeping control of running
     // dummies, and being able to kill them on exit, matters more than the
-    // panic. Never hold two of the simulations, queue and settings guards at
-    // once. The queue turn may be held while taking them, never the reverse.
+    // panic. Never hold two of the simulations, queue, settings and history
+    // guards at once. The queue turn may be held while taking them, never the
+    // reverse.
 
     /// Held while the queue picks games and starts them, and while it is
     /// paused or cleared, so that none of these sees a game that was picked
@@ -50,6 +59,12 @@ impl AppState {
 
     pub fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn history(&self) -> MutexGuard<'_, History> {
+        self.history
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }

@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use orbsmith_core::Os;
+use orbsmith_core::{EndReason, Ended, Os, QueueItem};
 use tauri::{AppHandle, Manager};
 
 use crate::commands;
@@ -99,17 +99,24 @@ pub async fn advance(app: &AppHandle) {
     crate::queue_changed(app);
 }
 
+/// Stops the games of `items`, except those that ended in the meantime.
+fn stop_games(state: &AppState, items: &[QueueItem]) -> Vec<Ended> {
+    let mut simulations = state.simulations();
+    items
+        .iter()
+        .filter_map(|item| simulations.stop(&item.app_id).ok())
+        .collect()
+}
+
 /// Empties the queue and stops its running games.
 pub fn clear(app: &AppHandle) {
     let state = app.state::<AppState>();
-    {
+    let ended = {
         let _turn = state.queue_turn();
         let stopped = state.queue().clear();
-        for item in &stopped {
-            // Already gone if it ended in the meantime.
-            let _ = state.simulations().stop(&item.app_id);
-        }
-    }
+        stop_games(&state, &stopped)
+    };
+    crate::record_history(app, ended);
     crate::simulations_changed(app);
     crate::queue_changed(app);
 }
@@ -118,7 +125,7 @@ pub fn clear(app: &AppHandle) {
 /// the time their timer had left, so they resume where they stopped.
 pub fn pause(app: &AppHandle) {
     let state = app.state::<AppState>();
-    {
+    let mut ended = {
         let _turn = state.queue_turn();
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -134,11 +141,14 @@ pub fn pause(app: &AppHandle) {
             })
             .collect();
         let stopped = state.queue().pause(&left);
-        for item in &stopped {
-            // Already gone if it ended in the meantime.
-            let _ = state.simulations().stop(&item.app_id);
+        stop_games(&state, &stopped)
+    };
+    for run in &mut ended {
+        if run.reason == EndReason::Stopped {
+            run.reason = EndReason::Paused;
         }
     }
+    crate::record_history(app, ended);
     crate::simulations_changed(app);
     crate::queue_changed(app);
 }

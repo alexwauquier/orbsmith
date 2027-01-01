@@ -5,10 +5,12 @@ use orbsmith_core::{EndReason, Ended};
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
+/// Says that a game stopped on its own. Silent if the user stopped it.
 pub fn simulation_ended(app: &AppHandle, ended: &Ended) {
     let body = match ended.reason {
         EndReason::Timer => "The auto-stop timer ran out.",
         EndReason::Exited => "The simulated game exited unexpectedly.",
+        EndReason::Stopped | EndReason::Paused => return,
     };
     show(app, &format!("{} stopped", ended.app_name), body);
 }

@@ -31,6 +31,22 @@ export interface Simulation {
   stopAt: number | null;
 }
 
+/** How a run ended. Mirrors `orbsmith_core::EndReason`. */
+export type EndReason = "timer" | "exited" | "stopped" | "paused";
+
+/** A run that ended. Mirrors `orbsmith_core::Ended`. */
+export interface HistoryEntry {
+  appId: string;
+  appName: string;
+  reason: EndReason;
+  /** Milliseconds since the Unix epoch. */
+  startedAt: number;
+  /** Milliseconds since the Unix epoch. */
+  endedAt: number;
+  /** How long the game ran, without the time the system slept. */
+  ranSecs: number;
+}
+
 /** Mirrors `orbsmith_core::Settings`. */
 export interface Settings {
   /** Start every queued game at once instead of one after another. */
@@ -121,6 +137,20 @@ export function setSimulationTimer(
  */
 export function onSimulationsChanged(handler: () => void): Promise<UnlistenFn> {
   return listen("simulations-changed", () => handler());
+}
+
+/** Runs that ended, newest first. */
+export function listHistory(): Promise<HistoryEntry[]> {
+  return invoke("list_history");
+}
+
+export function clearHistory(): Promise<void> {
+  return invoke("clear_history");
+}
+
+/** Mirrors `HISTORY_CHANGED_EVENT` in `src-tauri/src/lib.rs`. */
+export function onHistoryChanged(handler: () => void): Promise<UnlistenFn> {
+  return listen("history-changed", () => handler());
 }
 
 /** Longest auto-stop timer the backend accepts (`MAX_DURATION`, 7 days). */

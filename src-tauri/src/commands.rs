@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use orbsmith_core::simulation::MAX_DURATION;
 use orbsmith_core::{
-    AppSummary, Catalog, Library, Os, QueueItem, QueueState, Settings, SimulationInfo,
+    AppSummary, Catalog, Ended, Library, Os, QueueItem, QueueState, Settings, SimulationInfo,
 };
 use serde::{Serialize, Serializer};
 use tauri::{AppHandle, State};
@@ -96,8 +96,23 @@ pub fn stop_simulation(
     state: State<'_, AppState>,
     app_id: String,
 ) -> CommandResult<()> {
-    state.simulations().stop(&app_id)?;
+    let ended = state.simulations().stop(&app_id)?;
+    crate::record_history(&handle, [ended]);
     crate::simulations_changed(&handle);
+    Ok(())
+}
+
+/// Runs that ended, newest first.
+#[tauri::command]
+pub fn list_history(state: State<'_, AppState>) -> Vec<Ended> {
+    state.history().entries().to_vec()
+}
+
+#[tauri::command]
+pub fn clear_history(state: State<'_, AppState>) -> CommandResult<()> {
+    let mut history = state.history();
+    history.clear();
+    history.save(&state.layout.history_file())?;
     Ok(())
 }
 

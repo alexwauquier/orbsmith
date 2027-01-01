@@ -27,6 +27,11 @@ impl Layout {
         self.data_dir.join("library.json")
     }
 
+    /// Games that ran and how each run ended.
+    pub fn history_file(&self) -> PathBuf {
+        self.data_dir.join("history.json")
+    }
+
     /// The queue, kept across restarts.
     pub fn queue_file(&self) -> PathBuf {
         self.data_dir.join("queue.json")

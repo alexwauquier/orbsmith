@@ -75,6 +75,10 @@ Closing the window while games or the queue are running keeps Orbsmith in the sy
 
 The list of games is cached and downloaded again once it is a day old; the refresh button in the header updates it right away. Orbsmith only downloads that public list, the game icons and, to look for updates, the latest release from GitHub: no account, no login.
 
+### History
+
+The **History** tab lists the last 200 runs, newest first, with how long each game ran and how it ended. Hover over one to see when it started and ended. A queued game that was paused and resumed has one line for each part. The bin button clears the list. The history stays on your computer.
+
 ### Updates
 
 At startup, Orbsmith checks GitHub for a new version. When there is one, a banner shows what's new; **Update and restart** stops the running games, pauses the queue with its time left, installs the update and restarts. Nothing is installed unless you choose to. Turn off the check in the settings, or use **Check now** there.
@@ -95,7 +99,7 @@ Versions before 1.0.0 have no updater: install the new version over the old one,
 
 ## Data and uninstalling
 
-Orbsmith keeps its data in `%APPDATA%\Orbsmith` on Windows and `~/.local/share/orbsmith` on Linux: the cached list of games, your settings, the queue, your favorites and recent games with how you last started each one (`library.json`), the stand-in executables, the log, and the WebView data.
+Orbsmith keeps its data in `%APPDATA%\Orbsmith` on Windows and `~/.local/share/orbsmith` on Linux: the cached list of games, your settings, the queue, your favorites and recent games with how you last started each one (`library.json`), the history of past runs (`history.json`), the stand-in executables, the log, and the WebView data.
 
 - The `setup.exe` uninstaller deletes that folder if you tick **Delete the application data**.
 - The MSI uninstaller leaves it in place, as Windows Installer does for user data. Delete the folder by hand to remove it.

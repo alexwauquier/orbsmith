@@ -14,6 +14,7 @@
   import { Spinner } from "$lib/components/ui/spinner";
   import AppRow from "$lib/components/AppRow.svelte";
   import { moveHighlight, searchShortcut, windowShortcut } from "$lib/shortcuts";
+  import HistoryPanel from "$lib/components/HistoryPanel.svelte";
   import QueuePanel from "$lib/components/QueuePanel.svelte";
   import RunningCard from "$lib/components/RunningCard.svelte";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
@@ -35,9 +36,12 @@
     checkForUpdate,
     getSettings,
     installUpdate,
+    clearHistory,
     clearQueue,
+    listHistory,
     listQueue,
     moveInQueue,
+    onHistoryChanged,
     onQueueChanged,
     onTrayStarted,
     onSimulationsChanged,
@@ -49,6 +53,7 @@
     startSimulation,
     stopSimulation,
     type AppSummary,
+    type HistoryEntry,
     type QueueState,
     type Settings,
     type Simulation,
@@ -85,6 +90,7 @@
     queued: [],
     nextStartAt: null
   });
+  let history = $state.raw<HistoryEntry[]>([]);
   let settings = $state.raw<Settings>({
     parallelQueue: false,
     checkForUpdates: true,
@@ -232,6 +238,12 @@
     });
   }
 
+  async function reloadHistory() {
+    await attempt("history", async () => {
+      history = await listHistory();
+    });
+  }
+
   async function enqueue(app: AppSummary, durationSecs: number, executable: string | undefined) {
     queue = await addToQueue(app.id, durationSecs, executable);
     starting = null;
@@ -269,6 +281,7 @@
       loadApps(false),
       reloadSimulations(),
       reloadQueue(),
+      reloadHistory(),
       attempt("library", () => library.load()),
       attempt("settings", async () => {
         settings = await getSettings();
@@ -286,6 +299,7 @@
     const listeners = [
       onSimulationsChanged(() => void reloadSimulations()),
       onQueueChanged(() => void reloadQueue()),
+      onHistoryChanged(() => void reloadHistory()),
       onTrayStarted((appId) => library.markUsed(appId))
     ];
     return () => {
@@ -500,6 +514,7 @@
               <Badge variant="secondary">{queueCount}</Badge>
             {/if}
           </Tabs.Trigger>
+          <Tabs.Trigger value="history">History</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="running" class="min-h-0">
           <ScrollArea class="h-full">
@@ -551,6 +566,21 @@
               onremove={(appId) =>
                 void attempt("remove-from-queue", async () => {
                   queue = await removeFromQueue(appId);
+                })
+              }
+            />
+          </ScrollArea>
+        </Tabs.Content>
+        <Tabs.Content value="history" class="min-h-0">
+          <ScrollArea class="h-full">
+            <HistoryPanel
+              entries={history}
+              {now}
+              {appsById}
+              onclear={() =>
+                void attempt("clear-history", async () => {
+                  await clearHistory();
+                  history = [];
                 })
               }
             />

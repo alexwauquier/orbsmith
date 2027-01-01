@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A **History** tab lists the games that ran, with how long each one ran, when, and how it ended: finished, stopped, paused with the queue, or exited on its own. It keeps the last 200 runs, on your computer only, and can be cleared.
+
 ## [1.2.0] - 2026-12-24
 
 ### Changed
