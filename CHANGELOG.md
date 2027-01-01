@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
 ### Added
 
 - A **History** tab lists the games that ran, with how long each one ran, when, and how it ended: finished, stopped, paused with the queue, or exited on its own. It keeps the last 200 runs, on your computer only, and can be cleared.
@@ -117,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stand-in processes are stopped when Orbsmith exits, exit on their own if it crashes, and leftovers are cleaned up at startup.
 - Windows installers (`setup.exe` and MSI). The `setup.exe` uninstaller can delete the app data.
 
-[Unreleased]: https://github.com/alexwauquier/orbsmith/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/alexwauquier/orbsmith/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/alexwauquier/orbsmith/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/alexwauquier/orbsmith/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/alexwauquier/orbsmith/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/alexwauquier/orbsmith/compare/v0.5.0...v1.0.0
